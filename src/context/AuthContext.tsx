@@ -67,6 +67,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const OAUTH_ROLE_STORAGE_KEY = 'dastak_oauth_role';
+const ADMIN_ALLOWED_EMAILS = new Set([
+  'mirzabubakarakram@gmail.com',
+  'akasmr39@gmail.com',
+]);
+
+
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
@@ -246,13 +252,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     expectedRole?: UserRole
   ): Promise<UserProfile> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (expectedRole === 'admin' && !ADMIN_ALLOWED_EMAILS.has(normalizedEmail)) {
+      throw new Error('This email address is not authorized for administrator login.');
+    }
+
     const client = await getSupabaseClient();
     if (!client) {
       throw new Error('Supabase is not configured. Add your Supabase keys in Environment Settings.');
     }
 
     const { data, error } = await client.auth.signInWithPassword({
-      email: email.trim(),
+      email: normalizedEmail,
       password,
     });
 
@@ -262,6 +273,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const me = await apiFetch<MeResponse>('/api/me', {}, true);
+      if (
+        me.profile.role === 'admin' &&
+        !ADMIN_EMAIL_ALLOWLIST.has(me.profile.email.trim().toLowerCase())
+      ) {
+        await client.auth.signOut();
+        setProfile(null);
+        setProviderProfile(null);
+        setCnicNumber('');
+        throw new Error('This email address is not authorized for administrator access.');
+      }
       if (expectedRole && me.profile.role !== expectedRole) {
         await client.auth.signOut();
         setProfile(null);

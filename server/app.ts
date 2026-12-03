@@ -30,6 +30,11 @@ import {
   updateProviderProfileSchema,
 } from './validation.ts';
 
+const ADMIN_ALLOWED_EMAILS = new Set([
+  'mirzabubakarakram@gmail.com',
+  'akasmr39@gmail.com',
+]);
+
 interface AuthenticatedRequest extends Request {
   authUser?: {
     id: string;
@@ -75,6 +80,14 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
 
     if (profileError || !profile) {
       res.status(403).json({ error: 'User profile not found. Please contact support.' });
+      return;
+    }
+
+    if (
+      profile.role === 'admin' &&
+      !ADMIN_ALLOWED_EMAILS.has(String(userData.user.email || '').trim().toLowerCase())
+    ) {
+      res.status(403).json({ error: 'This email address is not authorized for the DASTAK Administrator portal.' });
       return;
     }
 
