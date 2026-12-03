@@ -275,7 +275,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await apiFetch<MeResponse>('/api/me', {}, true);
       if (
         me.profile.role === 'admin' &&
-        !ADMIN_EMAIL_ALLOWLIST.has(me.profile.email.trim().toLowerCase())
+        !ADMIN_ALLOWED_EMAILS.has(me.profile.email.trim().toLowerCase())
       ) {
         await client.auth.signOut();
         setProfile(null);
