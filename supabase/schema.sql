@@ -144,6 +144,11 @@ CREATE TRIGGER trg_bookings_updated_at
   BEFORE UPDATE ON public.bookings
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+-- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
 -- Role helper (SECURITY DEFINER prevents recursive RLS lookups)
 CREATE OR REPLACE FUNCTION private.is_admin()
 RETURNS boolean
@@ -179,11 +184,6 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
-
--- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
-CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
-GRANT USAGE ON SCHEMA private TO authenticated;
 
 CREATE OR REPLACE FUNCTION private.is_approved_provider(p_provider_id uuid)
 RETURNS boolean
