@@ -150,15 +150,21 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
-AS $$
+SET search_path = ''
+AS $
   SELECT EXISTS (
-    SELECT 1 FROM public.profiles
-    WHERE id = auth.uid()
-      AND role = 'admin'
-      AND account_status = 'active'
+    SELECT 1
+    FROM public.profiles p
+    JOIN auth.users u ON u.id = p.id
+    WHERE p.id = (SELECT auth.uid())
+      AND p.role = 'admin'
+      AND p.account_status = 'active'
+      AND lower(u.email) IN (
+        'mirzabubakarakram@gmail.com',
+        'akasmr39@gmail.com'
+      )
   );
-$$;
+$;
 
 -- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
 CREATE SCHEMA IF NOT EXISTS private;
@@ -282,17 +288,30 @@ CREATE OR REPLACE FUNCTION public.protect_profile_privileged_fields()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
-AS $$
+SET search_path = ''
+AS $
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
     NEW.role := OLD.role;
     NEW.account_status := OLD.account_status;
     NEW.email := OLD.email;
   END IF;
+
+  IF NEW.role = 'admin' AND NOT EXISTS (
+    SELECT 1
+    FROM auth.users u
+    WHERE u.id = NEW.id
+      AND lower(u.email) IN (
+        'mirzabubakarakram@gmail.com',
+        'akasmr39@gmail.com'
+      )
+  ) THEN
+    RAISE EXCEPTION 'This email address is not authorized for the DASTAK Administrator role.';
+  END IF;
+
   RETURN NEW;
 END;
-$$;
+$;
 
 DROP TRIGGER IF EXISTS trg_protect_profile_fields ON public.profiles;
 CREATE TRIGGER trg_protect_profile_fields
