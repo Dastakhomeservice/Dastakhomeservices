@@ -67,6 +67,10 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const OAUTH_ROLE_STORAGE_KEY = 'dastak_oauth_role';
+const ADMIN_ALLOWED_EMAILS = new Set([
+  'mirzabubakarakram@gmail.com',
+  'akasmr39@gmail.com',
+]);
 const ADMIN_EMAIL_ALLOWLIST = new Set([
   'mirzabubakarakram@gmail.com',
   'mrakas39@gmail.com',
