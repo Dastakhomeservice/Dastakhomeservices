@@ -548,7 +548,7 @@ SET search_path = ''
 AS $$
   SELECT pg_catalog.lower(pg_catalog.btrim(coalesce(p_email, ''))) IN (
     'mirzabubakarakram@gmail.com',
-    'mrakas39@gmail.com'
+    'akasmr39@gmail.com'
   );
 $$;
 REVOKE ALL ON FUNCTION private.is_allowed_admin_email(text) FROM PUBLIC, anon;
