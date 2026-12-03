@@ -1,0 +1,6 @@
+{
+  "name": "DASTAK — Home Service Management System",
+  "description": "DASTAK Home Service Management System connecting households with verified local service providers for plumbing, electrical, cleaning, AC maintenance, appliance repairs, painting, and carpentry.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
