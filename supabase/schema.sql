@@ -112,7 +112,7 @@ CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   NEW.updated_at = pg_catalog.now();
   RETURN NEW;
@@ -143,6 +143,11 @@ DROP TRIGGER IF EXISTS trg_bookings_updated_at ON public.bookings;
 CREATE TRIGGER trg_bookings_updated_at
   BEFORE UPDATE ON public.bookings
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
 
 -- Role helper (SECURITY DEFINER prevents recursive RLS lookups)
 CREATE OR REPLACE FUNCTION private.is_admin()
@@ -180,24 +185,19 @@ $$;
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
--- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
-CREATE SCHEMA IF NOT EXISTS private;
-REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
-GRANT USAGE ON SCHEMA private TO authenticated;
-
 CREATE OR REPLACE FUNCTION private.is_approved_provider(p_provider_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.provider_profiles pp
     WHERE pp.id = p_provider_id
       AND pp.verification_status = 'approved'
   );
-$;
+$$;
 REVOKE ALL ON FUNCTION private.is_approved_provider(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.is_approved_provider(uuid) TO authenticated;
 
@@ -303,7 +303,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
     NEW.role := OLD.role;
@@ -325,7 +325,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_protect_profile_fields ON public.profiles;
 CREATE TRIGGER trg_protect_profile_fields
