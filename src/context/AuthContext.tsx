@@ -71,10 +71,7 @@ const ADMIN_ALLOWED_EMAILS = new Set([
   'mirzabubakarakram@gmail.com',
   'akasmr39@gmail.com',
 ]);
-const ADMIN_EMAIL_ALLOWLIST = new Set([
-  'mirzabubakarakram@gmail.com',
-  'mrakas39@gmail.com',
-]);
+
 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -256,7 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     expectedRole?: UserRole
   ): Promise<UserProfile> => {
     const normalizedEmail = email.trim().toLowerCase();
-    if (expectedRole === 'admin' && !ADMIN_EMAIL_ALLOWLIST.has(normalizedEmail)) {
+    if (expectedRole === 'admin' && !ADMIN_ALLOWED_EMAILS.has(normalizedEmail)) {
       throw new Error('This email address is not authorized for administrator login.');
     }
 
