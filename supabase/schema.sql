@@ -112,7 +112,7 @@ CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   NEW.updated_at = pg_catalog.now();
   RETURN NEW;
@@ -191,13 +191,13 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.provider_profiles pp
     WHERE pp.id = p_provider_id
       AND pp.verification_status = 'approved'
   );
-$;
+$$;
 REVOKE ALL ON FUNCTION private.is_approved_provider(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.is_approved_provider(uuid) TO authenticated;
 
@@ -303,7 +303,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
 BEGIN
   IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
     NEW.role := OLD.role;
@@ -325,7 +325,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_protect_profile_fields ON public.profiles;
 CREATE TRIGGER trg_protect_profile_fields
