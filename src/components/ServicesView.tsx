@@ -71,12 +71,6 @@ export function ServicesView({
     setSelectedCategoryId(initialCategoryId);
   }, [initialCategoryId]);
 
-  useEffect(() => {
-    if (profile?.address && !serviceAddress) {
-      setServiceAddress(profile.address);
-    }
-  }, [profile?.address, serviceAddress]);
-
   const categoryNameMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c.name])),
     [categories]
@@ -341,6 +335,20 @@ export function ServicesView({
               ? 'No Admin-approved service providers matched your current filters. Try clearing your area or keyword filter, or register and approve a provider in the Admin panel.'
               : 'Connect your Supabase database to search and book live Admin-verified service providers.'}
           </p>
+          {(selectedCategoryId || searchQuery || areaFilter || availabilityFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategoryId('');
+                setSearchQuery('');
+                setAreaFilter('');
+                setAvailabilityFilter('');
+              }}
+              className="mt-4 px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-[#0B2545] hover:border-[#B8863B]"
+            >
+              Clear All Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

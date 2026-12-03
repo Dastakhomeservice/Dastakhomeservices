@@ -20,6 +20,9 @@ import type {
 } from '../types/dastak';
 import { BookingStatusTag, VerificationStatusTag } from './StatusBadge';
 
+const PHONE_REGEX = /^[+0-9\s()-]{7,25}$/;
+const CNIC_REGEX = /^\d{5}-?\d{7}-?\d{1}$/;
+
 interface ProviderPanelProps {
   categories: ServiceCategory[];
   onTrackReference: (ref: string) => void;
@@ -114,6 +117,11 @@ export function ProviderPanel({ categories, onTrackReference }: ProviderPanelPro
   const activeAndPastBookings = bookings.filter((b) => b.status !== 'pending');
 
   const isApproved = providerProfile?.verification_status === 'approved';
+  const needsOnboardingDetails =
+    !cnicNumber.trim() ||
+    !providerProfile?.category_ids?.length ||
+    !providerProfile?.skills?.length ||
+    !providerProfile?.service_areas?.length;
 
   const handleRespondSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -217,6 +225,10 @@ export function ProviderPanel({ categories, onTrackReference }: ProviderPanelPro
       setErrorMsg('Enter at least one service area.');
       return;
     }
+    if (cnic.trim() && !CNIC_REGEX.test(cnic.trim())) {
+      setErrorMsg('CNIC must be 13 digits (e.g. 36502-1234567-1).');
+      return;
+    }
 
     setSavingSkills(true);
     try {
@@ -251,6 +263,18 @@ export function ProviderPanel({ categories, onTrackReference }: ProviderPanelPro
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
+    if (fullName.trim().length < 2) {
+      setErrorMsg('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!PHONE_REGEX.test(phone.trim())) {
+      setErrorMsg('Please enter a valid mobile number (e.g. 0300-1234567).');
+      return;
+    }
+    if (city.trim().length < 2) {
+      setErrorMsg('City name must be at least 2 characters.');
+      return;
+    }
     setSavingAccount(true);
     try {
       await apiFetch<{ profile: UserProfile }>(
@@ -291,14 +315,28 @@ export function ProviderPanel({ categories, onTrackReference }: ProviderPanelPro
 
       {/* Verification Status Notice */}
       {providerProfile?.verification_status === 'pending' && (
-        <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-3">
-          <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-          <div className="text-sm">
-            <p className="font-semibold">Account Pending Administrator Approval</p>
-            <p className="text-xs text-amber-800 mt-1">
-              All new Service Provider accounts remain pending until reviewed by the Admin. While pending, your profile is hidden from Customer searches and cannot receive bookings. You can complete or update your skills and CNIC details below.
-            </p>
+        <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold">Account Pending Administrator Approval</p>
+              <p className="text-xs text-amber-800 mt-1">
+                All new Service Provider accounts remain pending until reviewed by the Admin. While pending, your profile is hidden from Customer searches and cannot receive bookings.
+                {needsOnboardingDetails
+                  ? ' Please add your CNIC number, service categories, skills, and service areas so Admin can verify your account.'
+                  : ' You can update your skills and CNIC details anytime below.'}
+              </p>
+            </div>
           </div>
+          {needsOnboardingDetails && tab !== 'skills' && (
+            <button
+              type="button"
+              onClick={() => setTab('skills')}
+              className="px-3.5 py-2 rounded-lg bg-[#0B2545] hover:bg-[#13315C] text-white text-xs font-semibold whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              Complete CNIC &amp; Skills
+            </button>
+          )}
         </div>
       )}
 

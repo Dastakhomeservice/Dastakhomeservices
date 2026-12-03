@@ -145,12 +145,16 @@ test('Supabase schema SQL enables RLS on all tables and blocks public admin regi
 
   assert.ok(sql.includes("v_safe_role := 'customer'"), 'Must force non-provider public roles to customer');
   assert.ok(
+    sql.includes("NEW.raw_user_meta_data ->> 'name'"),
+    'Must support Google OAuth display name fallback in handle_new_user'
+  );
+  assert.ok(
     sql.includes("'pending'"),
     'Must default new service provider verification_status to pending'
   );
 });
 
-test('Express API serves public config safely and protects authenticated/admin endpoints', async () => {
+test('Express API serves public config safely and protects authenticated/admin/OAuth routes', async () => {
   const app = createApiApp();
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -179,6 +183,11 @@ test('Express API serves public config safely and protects authenticated/admin e
     // Protected routes reject unauthenticated access
     const meRes = await fetch(`${baseUrl}/api/me`);
     assert.ok([401, 503].includes(meRes.status));
+
+    const oauthOnboardRes = await fetch(`${baseUrl}/api/auth/oauth-onboard-provider`, {
+      method: 'POST',
+    });
+    assert.ok([401, 503].includes(oauthOnboardRes.status));
 
     const adminRes = await fetch(`${baseUrl}/api/admin/overview`);
     assert.ok([401, 503].includes(adminRes.status));

@@ -388,6 +388,72 @@ export function createApiApp() {
     }
   });
 
+  router.post('/auth/oauth-onboard-provider', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const authUser = req.authUser!;
+    if (authUser.profile.role === 'admin') {
+      res.status(403).json({ error: 'Administrator accounts cannot be converted to Service Providers.' });
+      return;
+    }
+
+    try {
+      const supabaseAdmin = getSupabaseAdmin();
+
+      if (authUser.profile.role === 'provider') {
+        const { data: pp } = await supabaseAdmin
+          .from('provider_profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle();
+        res.json({ profile: authUser.profile, providerProfile: pp || null });
+        return;
+      }
+
+      const { count, error: countErr } = await supabaseAdmin
+        .from('bookings')
+        .select('id', { count: 'exact', head: true })
+        .eq('customer_id', authUser.id);
+
+      if (countErr) throw countErr;
+      if ((count || 0) > 0) {
+        res.status(409).json({
+          error: 'This Google account is already registered as a Customer with booking history.',
+        });
+        return;
+      }
+
+      const { data: updatedProfile, error: profErr } = await supabaseAdmin
+        .from('profiles')
+        .update({ role: 'provider' })
+        .eq('id', authUser.id)
+        .select('*')
+        .single();
+      if (profErr) throw profErr;
+
+      const { data: createdProvider, error: ppErr } = await supabaseAdmin
+        .from('provider_profiles')
+        .upsert(
+          {
+            id: authUser.id,
+            verification_status: 'pending',
+            availability_status: 'available',
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .single();
+      if (ppErr) throw ppErr;
+
+      await supabaseAdmin
+        .from('provider_private_records')
+        .upsert({ provider_id: authUser.id, cnic_number: '' }, { onConflict: 'provider_id' });
+
+      res.json({ profile: updatedProfile, providerProfile: createdProvider });
+    } catch (err) {
+      console.error('OAuth provider onboarding error:', err);
+      res.status(500).json({ error: 'Unable to complete Service Provider setup.' });
+    }
+  });
+
   // --------------------------------------------------------------------------
   // Service Provider Profile & Verification Status
   // --------------------------------------------------------------------------
@@ -1244,6 +1310,15 @@ export function createApiApp() {
         return;
       }
 
+      if (
+        parsed.data.estimated_cost_min !== undefined &&
+        parsed.data.estimated_cost_max !== undefined &&
+        parsed.data.estimated_cost_max < parsed.data.estimated_cost_min
+      ) {
+        res.status(400).json({ error: 'Maximum estimated cost cannot be lower than minimum cost.' });
+        return;
+      }
+
       try {
         const supabaseAdmin = getSupabaseAdmin();
         const patch: Record<string, unknown> = { ...parsed.data };
@@ -1258,7 +1333,13 @@ export function createApiApp() {
           .select('*')
           .single();
 
-        if (error) throw error;
+        if (error) {
+          if (error.code === '23505') {
+            res.status(409).json({ error: 'A service category with this name already exists.' });
+            return;
+          }
+          throw error;
+        }
         res.json({ category: data });
       } catch (err) {
         console.error('Update category error:', err);

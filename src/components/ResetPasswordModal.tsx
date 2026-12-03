@@ -38,6 +38,12 @@ export function ResetPasswordModal() {
     }
   };
 
+  const handleClose = () => {
+    setDone(false);
+    setErrorMsg('');
+    clearPasswordRecovery();
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
@@ -55,7 +61,7 @@ export function ResetPasswordModal() {
           </div>
           <button
             type="button"
-            onClick={clearPasswordRecovery}
+            onClick={handleClose}
             className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-[#13315C]"
             aria-label="Close"
           >
@@ -72,7 +78,7 @@ export function ResetPasswordModal() {
               </div>
               <button
                 type="button"
-                onClick={clearPasswordRecovery}
+                onClick={handleClose}
                 className="w-full py-2.5 rounded-lg bg-[#0B2545] text-white text-sm font-semibold"
               >
                 Continue to Dashboard

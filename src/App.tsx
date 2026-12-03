@@ -15,7 +15,16 @@ import { apiFetch } from './lib/api';
 import { DOCUMENTED_DEFAULT_CATEGORIES, type ServiceCategory } from './types/dastak';
 
 function DastakShell() {
-  const { loading, config, profile, signOut } = useAuth();
+  const {
+    loading,
+    config,
+    profile,
+    authNotice,
+    clearAuthNotice,
+    oauthCompleted,
+    clearOauthCompleted,
+    signOut,
+  } = useAuth();
   const [view, setView] = useState<AppView>('home');
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -39,6 +48,13 @@ function DastakShell() {
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
+
+  useEffect(() => {
+    if (oauthCompleted && profile) {
+      setView('dashboard');
+      clearOauthCompleted();
+    }
+  }, [oauthCompleted, profile, clearOauthCompleted]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -183,6 +199,21 @@ function DastakShell() {
         profile={profile}
         onSignOut={handleSignOut}
       />
+
+      {authNotice && view !== 'auth' && (
+        <div className="bg-amber-50 border-b border-amber-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4 text-xs text-amber-950">
+            <span>{authNotice}</span>
+            <button
+              type="button"
+              onClick={clearAuthNotice}
+              className="font-semibold text-amber-900 hover:text-amber-950 shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1">{renderMainContent()}</div>
 

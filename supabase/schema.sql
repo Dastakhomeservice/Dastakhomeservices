@@ -191,7 +191,11 @@ BEGIN
     v_safe_role := 'customer';
   END IF;
 
-  v_full_name := coalesce(nullif(trim(NEW.raw_user_meta_data ->> 'full_name'), ''), split_part(NEW.email, '@', 1));
+  v_full_name := coalesce(
+    nullif(trim(NEW.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(trim(NEW.raw_user_meta_data ->> 'name'), ''),
+    split_part(NEW.email, '@', 1)
+  );
   v_phone := coalesce(trim(NEW.raw_user_meta_data ->> 'phone'), '');
   v_address := coalesce(trim(NEW.raw_user_meta_data ->> 'address'), '');
   v_city := coalesce(nullif(trim(NEW.raw_user_meta_data ->> 'city'), ''), 'Sahiwal');

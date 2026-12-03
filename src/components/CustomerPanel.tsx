@@ -15,6 +15,8 @@ import { apiFetch } from '../lib/api';
 import type { BookingRecord, UserProfile } from '../types/dastak';
 import { BookingStatusTag } from './StatusBadge';
 
+const PHONE_REGEX = /^[+0-9\s()-]{7,25}$/;
+
 interface CustomerPanelProps {
   onBrowseServices: () => void;
   onTrackReference: (ref: string) => void;
@@ -132,8 +134,12 @@ export function CustomerPanel({ onBrowseServices, onTrackReference }: CustomerPa
       setErrorMsg('Full name must be at least 2 characters.');
       return;
     }
-    if (phone.trim().length < 7) {
-      setErrorMsg('Please enter a valid mobile number.');
+    if (!PHONE_REGEX.test(phone.trim())) {
+      setErrorMsg('Please enter a valid mobile number (e.g. 0300-1234567).');
+      return;
+    }
+    if (city.trim().length < 2) {
+      setErrorMsg('City name must be at least 2 characters.');
       return;
     }
     setSavingProfile(true);

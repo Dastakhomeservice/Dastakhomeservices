@@ -11,6 +11,9 @@
 3. In **Supabase Dashboard -> Authentication -> Providers -> Email**:
    - Ensure Email provider is enabled.
    - For immediate testing without email verification delays, you may disable "Confirm email", or configure SMTP for production verification emails.
+4. *(Optional)* To enable **Continue with Google** for Customers and Service Providers:
+   - In **Supabase Dashboard -> Authentication -> Providers -> Google**, enable Google and enter your Google Cloud OAuth Client ID and Client Secret.
+   - Under **Authentication -> URL Configuration**, add your AI Studio App URL and Netlify URL to **Redirect URLs**.
 
 ## 2. Manual Secure Admin Account Setup
 

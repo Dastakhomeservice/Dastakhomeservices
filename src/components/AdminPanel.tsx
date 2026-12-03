@@ -55,6 +55,8 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [modalError, setModalError] = useState('');
+  const [modalSuccess, setModalSuccess] = useState('');
 
   // Filters
   const [providerSearch, setProviderSearch] = useState('');
@@ -122,6 +124,7 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
   }, [loadAllAdminData]);
 
   const pendingProviders = providers.filter((p) => p.verification_status === 'pending');
+  const rejectedProviders = providers.filter((p) => p.verification_status === 'rejected');
 
   const handleVerifyProvider = async (e: FormEvent) => {
     e.preventDefault();
@@ -154,8 +157,14 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
   const handleSaveUserEdit = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+    setModalError('');
+    setModalSuccess('');
     setErrorMsg('');
     setSuccessMsg('');
+    if (editingUser.full_name.trim().length < 2) {
+      setModalError('Full name must be at least 2 characters.');
+      return;
+    }
     try {
       const endpoint =
         editingUser.role === 'customer'
@@ -180,11 +189,13 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
       setSuccessMsg('Account record updated successfully.');
       await loadAllAdminData();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to update user record.');
+      setModalError(err instanceof Error ? err.message : 'Unable to update user record.');
     }
   };
 
   const openNewCategoryModal = () => {
+    setModalError('');
+    setModalSuccess('');
     setEditingCategoryId(null);
     setCatName('');
     setCatDesc('');
@@ -196,6 +207,8 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
   };
 
   const openEditCategoryModal = (cat: ServiceCategory) => {
+    setModalError('');
+    setModalSuccess('');
     setEditingCategoryId(cat.id);
     setCatName(cat.name);
     setCatDesc(cat.description);
@@ -208,14 +221,31 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
 
   const handleSaveCategory = async (e: FormEvent) => {
     e.preventDefault();
+    setModalError('');
+    setModalSuccess('');
     setErrorMsg('');
     setSuccessMsg('');
+    const minVal = Number(catMin);
+    const maxVal = Number(catMax);
+    if (catName.trim().length < 2) {
+      setModalError('Category name must be at least 2 characters.');
+      return;
+    }
+    if (catDesc.trim().length < 10) {
+      setModalError('Category description must be at least 10 characters.');
+      return;
+    }
+    if (Number.isNaN(minVal) || Number.isNaN(maxVal) || minVal < 0 || maxVal < minVal) {
+      setModalError('Maximum estimated cost must be greater than or equal to minimum cost.');
+      return;
+    }
+
     try {
       const payload = {
         name: catName.trim(),
         description: catDesc.trim(),
-        estimated_cost_min: Number(catMin),
-        estimated_cost_max: Number(catMax),
+        estimated_cost_min: minVal,
+        estimated_cost_max: maxVal,
         icon_key: catIcon,
         is_active: catActive,
       };
@@ -240,7 +270,7 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
       await loadAllAdminData();
       await onCategoriesChanged();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save service category.');
+      setModalError(err instanceof Error ? err.message : 'Unable to save service category.');
     }
   };
 
@@ -350,8 +380,8 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
   };
 
   const handleSendUserResetEmail = async (userId: string) => {
-    setErrorMsg('');
-    setSuccessMsg('');
+    setModalError('');
+    setModalSuccess('');
     setSendingUserReset(true);
     try {
       const res = await apiFetch<{ message: string }>(
@@ -359,9 +389,9 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
         { method: 'POST' },
         true
       );
-      setSuccessMsg(res.message);
+      setModalSuccess(res.message);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to send user password reset email.');
+      setModalError(err instanceof Error ? err.message : 'Unable to send user password reset email.');
     } finally {
       setSendingUserReset(false);
     }
@@ -608,6 +638,82 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                   </div>
                 ))
               )}
+
+              {rejectedProviders.length > 0 && (
+                <div className="pt-4 space-y-4 border-t border-slate-200">
+                  <h3 className="font-display text-base font-bold text-[#0B2545]">
+                    Declined Provider Applications (Re-Review) ({rejectedProviders.length})
+                  </h3>
+                  {rejectedProviders.map((prov) => (
+                    <div
+                      key={prov.id}
+                      className="bg-white rounded-xl border border-slate-200 p-5 space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h4 className="font-display text-base font-bold text-[#0B2545]">
+                            {prov.full_name}
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            {prov.email} · {prov.phone} · CNIC:{' '}
+                            <span className="font-mono-tabular">{prov.cnic_number || 'Not provided'}</span>
+                          </p>
+                          {prov.verification_note && (
+                            <p className="text-xs text-rose-700 mt-1">
+                              Rejection Note: {prov.verification_note}
+                            </p>
+                          )}
+                        </div>
+                        <VerificationStatusTag status={prov.verification_status} />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyTargetId(prov.id);
+                          setVerifyAction('approved');
+                          setVerifyNote('');
+                        }}
+                        className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                      >
+                        Re-Approve Provider
+                      </button>
+
+                      {verifyTargetId === prov.id && (
+                        <form
+                          onSubmit={handleVerifyProvider}
+                          className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3"
+                        >
+                          <p className="text-xs font-semibold text-[#0B2545]">
+                            Confirm Provider Approval
+                          </p>
+                          <input
+                            type="text"
+                            value={verifyNote}
+                            onChange={(e) => setVerifyNote(e.target.value)}
+                            placeholder="Optional verification note..."
+                            className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="submit"
+                              className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setVerifyTargetId(null)}
+                              className="px-3 py-2 text-xs text-slate-600"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : tab === 'providers' ? (
             <div className="space-y-4">
@@ -673,7 +779,9 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                           )}
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setModalError('');
+                              setModalSuccess('');
                               setEditingUser({
                                 id: prov.id,
                                 role: 'provider',
@@ -682,8 +790,8 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                                 address: prov.address,
                                 city: prov.city,
                                 account_status: prov.account_status,
-                              })
-                            }
+                              });
+                            }}
                             className="text-[#0B2545] font-semibold hover:underline inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -742,7 +850,9 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                         <td className="py-3 px-4 text-right">
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setModalError('');
+                              setModalSuccess('');
                               setEditingUser({
                                 id: cust.id,
                                 role: 'customer',
@@ -751,8 +861,8 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                                 address: cust.address,
                                 city: cust.city,
                                 account_status: cust.account_status,
-                              })
-                            }
+                              });
+                            }}
                             className="text-[#0B2545] font-semibold hover:underline inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -987,10 +1097,39 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
               <h3 className="font-display text-lg font-bold text-[#0B2545]">
                 Edit {editingUser.role === 'customer' ? 'Customer' : 'Provider'} Profile
               </h3>
-              <button type="button" onClick={() => setEditingUser(null)} aria-label="Close">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingUser(null);
+                  setModalError('');
+                  setModalSuccess('');
+                }}
+                aria-label="Close"
+              >
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
+            {modalSuccess && (
+              <div
+                role="status"
+                className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{modalSuccess}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSaveUserEdit} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
@@ -1058,7 +1197,11 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setEditingUser(null)}
+                    onClick={() => {
+                      setEditingUser(null);
+                      setModalError('');
+                      setModalSuccess('');
+                    }}
                     className="px-4 py-2 text-xs font-medium text-slate-600"
                   >
                     Cancel
@@ -1084,10 +1227,29 @@ export function AdminPanel({ onCategoriesChanged, onTrackReference }: AdminPanel
               <h3 className="font-display text-lg font-bold text-[#0B2545]">
                 {editingCategoryId ? 'Edit Service Category' : 'Add Service Category'}
               </h3>
-              <button type="button" onClick={() => setCategoryModalOpen(false)} aria-label="Close">
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryModalOpen(false);
+                  setModalError('');
+                  setModalSuccess('');
+                }}
+                aria-label="Close"
+              >
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSaveCategory} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Category Name *</label>

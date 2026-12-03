@@ -165,6 +165,15 @@ SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key`}
             </pre>
           </div>
+
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0B2545] mb-2">
+              4. Google Sign-In (Customers &amp; Service Providers)
+            </h2>
+            <p className="text-xs leading-relaxed">
+              Enable the <strong>Google</strong> provider under <strong>Supabase Dashboard → Authentication → Providers</strong> with your Google OAuth Client ID and Secret, and add your app URL (e.g. <code className="font-mono-tabular">http://localhost:3000</code> and your production Netlify / Cloud Run URL) to <strong>URL Configuration → Redirect URLs</strong>. Administrator sign-in remains restricted to email and password only.
+            </p>
+          </div>
         </div>
       )}
     </div>

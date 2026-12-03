@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -49,9 +50,14 @@ interface AuthContextValue {
   providerProfile: ProviderProfile | null;
   cnicNumber: string;
   passwordRecoveryMode: boolean;
+  authNotice: string;
+  oauthCompleted: boolean;
+  clearAuthNotice: () => void;
+  clearOauthCompleted: () => void;
   clearPasswordRecovery: () => void;
   refreshAccount: () => Promise<void>;
   signIn: (email: string, password: string, expectedRole?: UserRole) => Promise<UserProfile>;
+  signInWithGoogle: (role: 'customer' | 'provider') => Promise<{ externalLinkUrl: string | null }>;
   registerCustomer: (input: CustomerRegisterInput) => Promise<{ requiresEmailConfirmation: boolean }>;
   registerProvider: (input: ProviderRegisterInput) => Promise<{ requiresEmailConfirmation: boolean }>;
   requestPasswordReset: (email: string) => Promise<void>;
@@ -60,6 +66,7 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const OAUTH_ROLE_STORAGE_KEY = 'dastak_oauth_role';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
@@ -68,40 +75,131 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [providerProfile, setProviderProfile] = useState<ProviderProfile | null>(null);
   const [cnicNumber, setCnicNumber] = useState('');
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [oauthCompleted, setOauthCompleted] = useState(false);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+
+  const clearAuthNotice = useCallback(() => {
+    setAuthNotice('');
+  }, []);
+
+  const clearOauthCompleted = useCallback(() => {
+    setOauthCompleted(false);
+  }, []);
 
   const clearPasswordRecovery = useCallback(() => {
     setPasswordRecoveryMode(false);
   }, []);
 
   const refreshAccount = useCallback(async () => {
-    const client = await getSupabaseClient();
-    if (!client) {
-      setProfile(null);
-      setProviderProfile(null);
-      setCnicNumber('');
-      return;
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
 
-    const {
-      data: { session },
-    } = await client.auth.getSession();
+    const task = (async () => {
+      const client = await getSupabaseClient();
+      if (!client) {
+        setProfile(null);
+        setProviderProfile(null);
+        setCnicNumber('');
+        return;
+      }
 
-    if (!session) {
-      setProfile(null);
-      setProviderProfile(null);
-      setCnicNumber('');
-      return;
-    }
+      const {
+        data: { session },
+      } = await client.auth.getSession();
 
+      if (!session) {
+        setProfile(null);
+        setProviderProfile(null);
+        setCnicNumber('');
+        return;
+      }
+
+      try {
+        let me = await apiFetch<MeResponse>('/api/me', {}, true);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramRole = urlParams.get('oauth_role');
+        let storedRole: string | null = null;
+        try {
+          storedRole = window.sessionStorage.getItem(OAUTH_ROLE_STORAGE_KEY);
+        } catch {
+          storedRole = null;
+        }
+        const intendedOAuthRole =
+          paramRole === 'provider' || paramRole === 'customer'
+            ? paramRole
+            : storedRole === 'provider' || storedRole === 'customer'
+            ? storedRole
+            : null;
+
+        if (paramRole) {
+          urlParams.delete('oauth_role');
+          const nextSearch = urlParams.toString();
+          const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', nextUrl);
+        }
+        try {
+          window.sessionStorage.removeItem(OAUTH_ROLE_STORAGE_KEY);
+        } catch {
+          // Ignore storage restrictions
+        }
+
+        if (intendedOAuthRole) {
+          if (me.profile.role === 'admin') {
+            await client.auth.signOut();
+            setProfile(null);
+            setProviderProfile(null);
+            setCnicNumber('');
+            setAuthNotice(
+              'Administrator accounts cannot sign in with Google. Please use email and password on the Admin portal.'
+            );
+            return;
+          }
+
+          if (intendedOAuthRole === 'provider' && me.profile.role === 'customer') {
+            try {
+              const onboardRes = await apiFetch<{
+                profile: UserProfile;
+                providerProfile: ProviderProfile | null;
+              }>('/api/auth/oauth-onboard-provider', { method: 'POST' }, true);
+              me = {
+                profile: onboardRes.profile,
+                providerProfile: onboardRes.providerProfile,
+                cnicNumber: '',
+              };
+            } catch (err) {
+              setAuthNotice(
+                err instanceof Error
+                  ? err.message
+                  : 'Signed in as Customer (existing account could not be converted to Provider).'
+              );
+            }
+          } else if (intendedOAuthRole === 'customer' && me.profile.role === 'provider') {
+            setAuthNotice(
+              'Signed in to your existing Service Provider account linked with this Google email.'
+            );
+          }
+
+          setOauthCompleted(true);
+        }
+
+        setProfile(me.profile);
+        setProviderProfile(me.providerProfile);
+        setCnicNumber(me.cnicNumber || '');
+      } catch {
+        setProfile(null);
+        setProviderProfile(null);
+        setCnicNumber('');
+      }
+    })();
+
+    refreshInFlightRef.current = task;
     try {
-      const me = await apiFetch<MeResponse>('/api/me', {}, true);
-      setProfile(me.profile);
-      setProviderProfile(me.providerProfile);
-      setCnicNumber(me.cnicNumber || '');
-    } catch {
-      setProfile(null);
-      setProviderProfile(null);
-      setCnicNumber('');
+      await task;
+    } finally {
+      refreshInFlightRef.current = null;
     }
   }, []);
 
@@ -126,7 +224,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (event === 'PASSWORD_RECOVERY') {
               setPasswordRecoveryMode(true);
             }
-            void refreshAccount();
+            if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
+              void refreshAccount();
+            }
           });
           unsubscribe = () => subscription.unsubscribe();
         }
@@ -195,6 +295,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setCnicNumber('');
       throw err instanceof Error ? err : new Error('Unable to verify user role.');
     }
+  };
+
+  const signInWithGoogle = async (
+    role: 'customer' | 'provider'
+  ): Promise<{ externalLinkUrl: string | null }> => {
+    if (role !== 'customer' && role !== 'provider') {
+      throw new Error('Google Sign-In is only available for Customers and Service Providers.');
+    }
+    const client = await getSupabaseClient();
+    if (!client) {
+      throw new Error('Supabase is not configured. Add your Supabase keys in Environment Settings.');
+    }
+
+    try {
+      window.sessionStorage.setItem(OAUTH_ROLE_STORAGE_KEY, role);
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    const redirectTo = `${window.location.origin}/?oauth_role=${role}`;
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: {
+          prompt: 'select_account',
+        },
+      },
+    });
+
+    if (error || !data?.url) {
+      throw new Error(error?.message || 'Unable to start Google Sign-In.');
+    }
+
+    const isFramed = window.self !== window.top;
+    if (!isFramed) {
+      window.location.assign(data.url);
+      return { externalLinkUrl: null };
+    }
+
+    return { externalLinkUrl: data.url };
   };
 
   const registerCustomer = async (
@@ -309,7 +451,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       throw new Error(error.message);
     }
-    setPasswordRecoveryMode(false);
   };
 
   const signOut = async () => {
@@ -321,6 +462,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProviderProfile(null);
     setCnicNumber('');
     setPasswordRecoveryMode(false);
+    setOauthCompleted(false);
   };
 
   return (
@@ -332,9 +474,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         providerProfile,
         cnicNumber,
         passwordRecoveryMode,
+        authNotice,
+        oauthCompleted,
+        clearAuthNotice,
+        clearOauthCompleted,
         clearPasswordRecovery,
         refreshAccount,
         signIn,
+        signInWithGoogle,
         registerCustomer,
         registerProvider,
         requestPasswordReset,
