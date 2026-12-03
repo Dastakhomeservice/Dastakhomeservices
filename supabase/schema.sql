@@ -145,13 +145,13 @@ CREATE TRIGGER trg_bookings_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- Role helper (SECURITY DEFINER prevents recursive RLS lookups)
-CREATE OR REPLACE FUNCTION public.is_admin()
+CREATE OR REPLACE FUNCTION private.is_admin()
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.profiles p
@@ -164,7 +164,21 @@ AS $
         'akasmr39@gmail.com'
       )
   );
-$;
+$$;
+REVOKE ALL ON FUNCTION private.is_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated;
+
+-- Invoker wrapper keeps existing RLS policy references while the privileged helper stays outside exposed schemas.
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  SELECT private.is_admin();
+$$;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
 -- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
 CREATE SCHEMA IF NOT EXISTS private;
