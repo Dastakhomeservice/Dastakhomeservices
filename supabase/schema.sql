@@ -501,3 +501,90 @@ VALUES
   ('painting', 'Painting', 'Interior and exterior wall painting, weatherproofing, putty preparation & touch-ups.', 2500, 15000, 'paintbrush', true),
   ('carpentry', 'Carpentry', 'Door locks, hinges, cabinet repairs, custom woodwork & furniture assembly.', 900, 6000, 'hammer', true)
 ON CONFLICT (slug) DO NOTHING;
+
+
+-- ----------------------------------------------------------------------------
+-- 6. Restricted Administrator Email Allowlist
+-- Only these verified email addresses can ever hold the admin role.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION private.is_allowed_admin_email(p_email text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT pg_catalog.lower(pg_catalog.btrim(coalesce(p_email, ''))) IN (
+    'mirzabubakarakram@gmail.com',
+    'mrakas39@gmail.com'
+  );
+$$;
+REVOKE ALL ON FUNCTION private.is_allowed_admin_email(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_allowed_admin_email(text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.enforce_admin_email_allowlist()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_email_confirmed_at timestamptz;
+BEGIN
+  IF NEW.role = 'admin' THEN
+    IF NOT private.is_allowed_admin_email(NEW.email) THEN
+      RAISE EXCEPTION 'This email address is not authorized for administrator access.';
+    END IF;
+
+    SELECT u.email_confirmed_at INTO v_email_confirmed_at
+      FROM auth.users u WHERE u.id = NEW.id;
+    IF v_email_confirmed_at IS NULL THEN
+      RAISE EXCEPTION 'Administrator email must be verified before admin access is enabled.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.enforce_admin_email_allowlist() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_enforce_admin_email_allowlist ON public.profiles;
+CREATE TRIGGER trg_enforce_admin_email_allowlist
+  BEFORE INSERT OR UPDATE OF role, email ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION private.enforce_admin_email_allowlist();
+
+CREATE OR REPLACE FUNCTION private.promote_verified_allowlisted_admin()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.email_confirmed_at IS NOT NULL
+     AND private.is_allowed_admin_email(NEW.email) THEN
+    UPDATE public.profiles
+       SET role = 'admin', account_status = 'active'
+     WHERE id = NEW.id
+       AND pg_catalog.lower(email) = pg_catalog.lower(NEW.email)
+       AND role <> 'admin';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.promote_verified_allowlisted_admin() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_promote_verified_allowlisted_admin ON auth.users;
+CREATE TRIGGER trg_promote_verified_allowlisted_admin
+  AFTER INSERT OR UPDATE OF email_confirmed_at ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION private.promote_verified_allowlisted_admin();
+
+UPDATE public.profiles
+   SET role = 'customer'
+ WHERE role = 'admin'
+   AND NOT private.is_allowed_admin_email(email);
+
+UPDATE public.profiles p
+   SET role = 'admin', account_status = 'active'
+  FROM auth.users u
+ WHERE u.id = p.id
+   AND private.is_allowed_admin_email(p.email)
+   AND u.email_confirmed_at IS NOT NULL
+   AND p.role <> 'admin';
