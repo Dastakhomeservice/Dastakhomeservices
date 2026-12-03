@@ -111,9 +111,10 @@ CREATE INDEX IF NOT EXISTS idx_booking_messages_booking ON public.booking_messag
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $$
+SET search_path = ''
+AS $
 BEGIN
-  NEW.updated_at = now();
+  NEW.updated_at = pg_catalog.now();
   RETURN NEW;
 END;
 $$;
@@ -158,6 +159,27 @@ AS $$
       AND account_status = 'active'
   );
 $$;
+
+-- Private helper avoids recursive RLS evaluation between profiles and provider_profiles.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA private TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.is_approved_provider(p_provider_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+  SELECT EXISTS (
+    SELECT 1 FROM public.provider_profiles pp
+    WHERE pp.id = p_provider_id
+      AND pp.verification_status = 'approved'
+  );
+$;
+REVOKE ALL ON FUNCTION private.is_approved_provider(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_approved_provider(uuid) TO authenticated;
 
 -- Automatically provision profile (and pending provider profile) on Auth signup.
 -- Strictly blocks public 'admin' self-registration.
@@ -248,6 +270,13 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Trigger functions are not public RPC endpoints; only policy helper remains callable by signed-in users.
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_profile_privileged_fields() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.protect_provider_verification_fields() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
+
 -- Protect privileged columns against direct client-side updates
 CREATE OR REPLACE FUNCTION public.protect_profile_privileged_fields()
 RETURNS trigger
@@ -312,10 +341,7 @@ CREATE POLICY "profiles_select_policy" ON public.profiles
     OR (
       role = 'provider'
       AND account_status = 'active'
-      AND EXISTS (
-        SELECT 1 FROM public.provider_profiles pp
-        WHERE pp.id = profiles.id AND pp.verification_status = 'approved'
-      )
+      AND private.is_approved_provider(profiles.id)
     )
     OR EXISTS (
       SELECT 1 FROM public.bookings b
