@@ -584,40 +584,10 @@ CREATE TRIGGER trg_enforce_admin_email_allowlist
   BEFORE INSERT OR UPDATE OF role, email ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION private.enforce_admin_email_allowlist();
 
-CREATE OR REPLACE FUNCTION private.promote_verified_allowlisted_admin()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-  IF NEW.email_confirmed_at IS NOT NULL
-     AND private.is_allowed_admin_email(NEW.email) THEN
-    UPDATE public.profiles
-       SET role = 'admin', account_status = 'active'
-     WHERE id = NEW.id
-       AND pg_catalog.lower(email) = pg_catalog.lower(NEW.email)
-       AND role <> 'admin';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-REVOKE ALL ON FUNCTION private.promote_verified_allowlisted_admin() FROM PUBLIC, anon, authenticated;
-
-DROP TRIGGER IF EXISTS trg_promote_verified_allowlisted_admin ON auth.users;
-CREATE TRIGGER trg_promote_verified_allowlisted_admin
-  AFTER INSERT OR UPDATE OF email_confirmed_at ON auth.users
-  FOR EACH ROW EXECUTE FUNCTION private.promote_verified_allowlisted_admin();
-
 UPDATE public.profiles
    SET role = 'customer'
  WHERE role = 'admin'
    AND NOT private.is_allowed_admin_email(email);
 
-UPDATE public.profiles p
-   SET role = 'admin', account_status = 'active'
-  FROM auth.users u
- WHERE u.id = p.id
-   AND private.is_allowed_admin_email(p.email)
-   AND u.email_confirmed_at IS NOT NULL
-   AND p.role <> 'admin';
+-- Administrator accounts are promoted manually after the account is verified.
+-- Only the two allowlisted email addresses can receive the admin role.
